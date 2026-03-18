@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Miljø-Status: Gentofte Kommune</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-database-compat.js"></script>
+
+    <style>
+        /* Samme design som tidligere */
+        :root { --primary: #2563eb; --primary-hover: #1d4ed8; --bg-color: #f8fafc; --sidebar-bg: #ffffff; --text-main: #0f172a; --text-muted: #64748b; --border-color: #e2e8f0; --input-focus: rgba(37, 99, 235, 0.15); --radius: 8px; --radius-lg: 12px; --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05); --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1); --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        * { box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; margin: 0; display: flex; width: 100vw; height: 100vh; overflow: hidden; background-color: var(--bg-color); color: var(--text-main); }
+        
+        #landingPage { width: 100%; height: 100vh; overflow-y: auto; background-color: #fff; padding: 60px; z-index: 5000; position: absolute; top: 0; left: 0; transition: opacity 0.5s ease; opacity: 1; visibility: visible; }
+        #landingPage.hidden { opacity: 0; visibility: hidden; }
+        .landing-header { text-align: center; margin-bottom: 60px; }
+        .landing-header h1 { font-size: 3rem; font-weight: 800; margin: 0 0 12px 0; }
+        .landing-header p { font-size: 1.2rem; color: var(--text-muted); margin: 0 auto 30px auto; max-width: 700px; }
+        .landing-header .start-btn { display: inline-flex; font-size: 1.1rem; padding: 14px 28px; width: auto; margin: 0; }
+        
+        .landing-section { margin-bottom: 60px; }
+        .landing-section h2 { font-size: 1.8rem; font-weight: 700; margin: 0 0 24px 0; border-bottom: 3px solid #bfdbfe; padding-bottom: 10px; display: inline-block; }
+        .theory-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+        .theory-card { background: #f8fafc; border: 1px solid var(--border-color); padding: 20px; border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: 12px; }
+        .theory-card h3 { font-size: 1.1rem; font-weight: 600; color: #1e3a8a; margin: 0; }
+        .theory-card p { font-size: 0.85rem; color: #475569; margin: 0; line-height: 1.5; }
+        .theory-icon-img { max-height: 60px; width: auto; border-radius: 4px; margin-top: auto; }
+        
+        .step-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-bottom: 30px; }
+        .step-card { text-align: center; border: 1px solid var(--border-color); padding: 24px; border-radius: var(--radius-lg); }
+        .step-card span { display: block; font-size: 3rem; margin-bottom: 12px; }
+        .step-card h4 { font-size: 1rem; font-weight: 600; margin: 0 0 4px 0; }
+        .step-card p { font-size: 0.8rem; color: var(--text-muted); margin: 0; }
+        .landing-footer { text-align: center; padding-top: 30px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; }
+
+        #appContainer { display: flex; width: 100vw; height: 100vh; visibility: hidden; opacity: 0; transition: opacity 0.5s ease; z-index: 100; }
+        #appContainer.show { visibility: visible; opacity: 1; }
+        #sidebar { flex-shrink: 0; width: 420px; height: 100vh; background: var(--sidebar-bg); box-shadow: 4px 0 20px rgba(0,0,0,0.06); overflow-y: auto; z-index: 1000; display: flex; flex-direction: column; padding: 24px; }
+        #map { flex-grow: 1; width: calc(100vw - 420px); height: 100vh; z-index: 1; position: relative; }
+        .header { margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border-color); }
+        h2 { font-size: 1.25rem; font-weight: 700; margin: 0 0 4px 0; }
+        .subtitle { font-size: 0.85rem; color: var(--text-muted); margin: 0; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+        label { font-weight: 600; font-size: 0.85rem; color: #475569; }
+        input, select { padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius); font-size: 0.95rem; background-color: #f8fafc; }
+        input[readonly] { background-color: #f1f5f9; color: var(--text-muted); cursor: not-allowed; }
+        button { background-color: var(--primary); color: white; border: none; padding: 12px 16px; border-radius: var(--radius); font-size: 0.95rem; font-weight: 600; cursor: pointer; width: 100%; margin-top: 10px; }
+        .btn-secondary { background-color: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; margin-top: 12px; }
+        #fieldGuideContainer { background: #eff6ff; border: 1px solid #bfdbfe; padding: 16px; border-radius: var(--radius); margin-bottom: 20px; }
+        #fieldGuide h4 { margin: 0 0 8px 0; color: #1e3a8a; font-size: 0.95rem; }
+        #fieldGuide p { margin: 0; font-size: 0.85rem; color: #3b82f6; }
+        .guide-image { width: 100%; height: auto; border-radius: 6px; margin-top: 12px; }
+        .guide-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(5px); z-index: 2000; display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; transition: all 0.3s ease; }
+        .guide-modal.show { opacity: 1; visibility: visible; }
+        .guide-modal-content { background: white; padding: 32px; border-radius: 12px; width: 90%; max-width: 700px; position: relative; box-shadow: var(--shadow-lg); }
+        .close-btn { position: absolute; top: 16px; right: 24px; font-size: 28px; cursor: pointer; }
+        
+        .leaflet-popup-content-wrapper { border-radius: 12px; padding: 0; overflow: hidden; }
+        .leaflet-popup-content { margin: 0; font-family: 'Inter', sans-serif; width: 280px !important; }
+        .popup-header { padding: 12px 16px; color: white; font-weight: 600; font-size: 0.95rem; }
+        .popup-body { padding: 16px; background: white; }
+        .popup-section { margin-bottom: 12px; font-size: 0.9rem; }
+        .popup-section b { color: #334155; font-size: 0.85rem; text-transform: uppercase; display: block; margin-bottom: 4px; }
+        .popup-basis { background: #f8fafc; padding: 12px; border-radius: 6px; font-size: 0.8rem; color: #64748b; margin-top: 12px; border: 1px solid var(--border-color); }
+        .hidden { display: none !important; }
+
+        /* Slet knap i popup */
+        .delete-btn { display: block; text-align: center; color: #ef4444; font-size: 0.85rem; margin-top: 15px; cursor: pointer; text-decoration: underline; }
+    </style>
+</head>
+<body>
+
+    <div id="landingPage">
+        <div class="landing-header">
+            <h1>🌍 Digitalt Miljø-Laboratorium</h1>
+            <p>I samarbejde med Gentofte Kommune undersøger vi den lokale natur. Dette interaktive værktøj lader dig analysere dine feltspecifikke målinger og deler dem med klassen i realtid.</p>
+            <button class="start-btn" onclick="startApp()">🚀 START DIT FELTARBEJDE</button>
+        </div>
+        <div class="landing-section">
+            <h2>Kort & Præcist: Hvordan virker det?</h2>
+            <div class="step-grid">
+                <div class="step-card"><span>🗺️</span><h4>1. Vælg Lokation</h4><p>Klik et sted på kortet.</p></div>
+                <div class="step-card"><span>🔍</span><h4>2. Udfør Undersøgelse</h4><p>Følg feltguiden for målingen.</p></div>
+                <div class="step-card"><span>📊</span><h4>3. Indtast Data</h4><p>Tast dine rå-værdier ind.</p></div>
+                <div class="step-card"><span>🌐</span><h4>4. Live Synkronisering</h4><p>Kortet opdateres på alles skærme!</p></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="appContainer">
+        <div id="guideModal" class="guide-modal">
+            <div class="guide-modal-content">
+                <span class="close-btn" onclick="closeGuideModal()">×</span>
+                <div id="modalGuideContent"></div>
+            </div>
+        </div>
+
+        <div id="sidebar">
+            <div class="header">
+                <h2>🌍 Digitalt Miljø-Laboratorium</h2>
+                <p class="subtitle">Live dataindsamling for Gentofte Kommune</p>
+                <div id="db-status" style="font-size: 0.75rem; color: #10b981; margin-top: 5px;">🟢 Forbundet til database</div>
+            </div>
+            
+            <div class="form-group">
+                <label>1. Lokation (Klik på kortet)</label>
+                <input type="text" id="coords" placeholder="Venter på koordinater..." readonly>
+            </div>
+
+            <div class="form-group">
+                <label>2. Vælg undersøgelsestype</label>
+                <select id="measurementType" onchange="toggleFields()">
+                    <option value="vand_kemi">Vandløb/Sø: Nitrat & Fosfat</option>
+                    <option value="jord_kemi">Jordprøve: Nitrat & Fosfat</option>
+                    <option value="nedsivning">Skybrud: Nedsivningshastighed</option>
+                    <option value="vand_fauna">Vandløbsfauna (Smådyr)</option>
+                    <option value="vand_sigtdybde">Søens tilstand: Sigtdybde</option>
+                    <option value="jord_planter">Biodiversitet på land (Planter)</option>
+                </select>
+            </div>
+
+            <div id="fieldGuideContainer">
+                <div id="fieldGuide"></div>
+                <button class="btn-secondary" onclick="openGuideModal()">🔍 Forstør vejledning</button>
+            </div>
+
+            <div id="fields_vand_kemi" class="input-section"><div class="form-group"><label>Nitrat (mg/L):</label><input type="number" id="v_nitrate"></div><div class="form-group"><label>Fosfat (mg/L):</label><input type="number" id="v_phosphate"></div></div>
+            <div id="fields_jord_kemi" class="input-section hidden"><div class="form-group"><label>Nitrat (mg/kg):</label><input type="number" id="j_nitrate"></div><div class="form-group"><label>Fosfat (mg/kg):</label><input type="number" id="j_phosphate"></div></div>
+            <div id="fields_nedsivning" class="input-section hidden"><div class="form-group"><label>Nedsivningshastighed (mm/t):</label><input type="number" id="infiltration"></div></div>
+            <div id="fields_vand_fauna" class="input-section hidden"><div class="form-group"><label>Dominerende dyregruppe:</label><select id="fauna_type"><option value="red">Rottehaler / Røde dansemyg</option><option value="yellow">Vandbænkebidere / Tanglopper</option><option value="green">Slørvingenymfer / Døgnfluer</option></select></div></div>
+            <div id="fields_vand_sigtdybde" class="input-section hidden"><div class="form-group"><label>Sigtdybde (cm):</label><input type="number" id="secchi"></div></div>
+            <div id="fields_jord_planter" class="input-section hidden"><div class="form-group"><label>Antal plantearter i cirklen:</label><input type="number" id="species"></div><div class="form-group"><label>Nælde, skvalderkål, brombær?</label><select id="nettles"><option value="yes">Ja (Dominans)</option><option value="no">Nej</option></select></div></div>
+
+            <button id="saveBtn" onclick="saveMeasurementToDB()">💾 Gem Måling på Server</button>
+        </div>
+
+        <div id="map"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // ==========================================
+        // 1. DIN FIREBASE OPSÆTNING
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyC33DoxXWoSkYKgkO4k8Iv7Wx_zqEcQwoY",
+            authDomain: "gentoftemiljoe.firebaseapp.com",
+            databaseURL: "https://gentoftemiljoe-default-rtdb.europe-west1.firebasedatabase.app", // Tilføjet!
+            projectId: "gentoftemiljoe",
+            storageBucket: "gentoftemiljoe.firebasestorage.app",
+            messagingSenderId: "957468846117",
+            appId: "1:957468846117:web:9725a6383563eb5990b7cc"
+        };
+        // ==========================================
+
+        // Initialiser Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+        const dbRef = database.ref('measurements'); // Mappen i databasen
+
+        // === APP LOGIK ===
+        function startApp() {
+            document.getElementById('landingPage').classList.add('hidden');
+            setTimeout(() => { document.getElementById('landingPage').style.display = 'none'; }, 500);
+            document.getElementById('appContainer').classList.add('show');
+            setTimeout(() => { map.invalidateSize(); }, 600);
+        }
+
+        // KORT
+        const map = L.map('map', { zoomControl: false }).setView([55.749, 12.544], 13);
+        L.control.zoom({ position: 'topright' }).addTo(map);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+        let selectedLat = null; let selectedLng = null; let tempMarker = null;
+        let activeMapLayers = {}; // Holder styr på gemte prikker på kortet
+
+        map.on('click', function(e) {
+            selectedLat = e.latlng.lat; selectedLng = e.latlng.lng;
+            document.getElementById('coords').value = `${selectedLat.toFixed(5)}, ${selectedLng.toFixed(5)}`;
+            if (tempMarker) map.removeLayer(tempMarker);
+            const customIcon = L.divIcon({ className: 'custom-pin', html: `<div style="background-color: #2563eb; width: 16px; height: 16px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.3);"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
+            tempMarker = L.marker([selectedLat, selectedLng], {icon: customIcon}).addTo(map);
+        });
+
+        // GUIDES
+        const guides = {
+            'vand_kemi': `<h4>📖 Feltguide: Kemi i Vand</h4><p>Reagensglas med test-piller.</p>`,
+            'jord_kemi': `<h4>📖 Feltguide: Jordprøve</h4><p>Grav 10 cm ned. Bland med vand og filtrer.</p>`,
+            'nedsivning': `<h4>📖 Feltguide: Nedsivning</h4><p>Bank rør i jord. Mål fald på 10 min.</p>`,
+            'vand_fauna': `<h4>📖 Feltguide: Smådyr</h4><p>Fiskenet og hvid bakke.</p>`,
+            'vand_sigtdybde': `<h4>📖 Feltguide: Sigtdybde</h4><p>Sænk Secchi-skiven ned.</p>`,
+            'jord_planter': `<h4>📖 Feltguide: Raunkiær-cirkel</h4><p>Kast hulahopring. Tæl arter.</p>`
+        };
+
+        function toggleFields() {
+            const type = document.getElementById('measurementType').value;
+            document.getElementById('fieldGuide').innerHTML = guides[type];
+            document.querySelectorAll('.input-section').forEach(el => el.classList.add('hidden'));
+            document.getElementById('fields_' + type).classList.remove('hidden');
+        }
+        function openGuideModal() { document.getElementById('modalGuideContent').innerHTML = guides[document.getElementById('measurementType').value]; document.querySelector('.leaflet-zoom-animated').style.zIndex = -1000; document.getElementById('guideModal').classList.add('show'); }
+        function closeGuideModal() { document.querySelector('.leaflet-zoom-animated').style.zIndex = 1; document.getElementById('guideModal').classList.remove('show'); }
+        toggleFields();
+
+        // SLET FUNKTION (Til databasen)
+        window.deleteFromDB = function(id) {
+            if(confirm("Er du sikker på, at du vil slette denne måling for hele klassen?")) {
+                dbRef.child(id).remove();
+            }
+        };
+
+        // ==========================================
+        // 2. GEM TIL DATABASEN (FIREBASE)
+        // ==========================================
+        async function saveMeasurementToDB() {
+            if (!selectedLat || !selectedLng) return alert("Klik på kortet først!");
+            const btn = document.getElementById('saveBtn');
+            const type = document.getElementById('measurementType').value;
+            let dbObject = { type: type, lat: selectedLat, lng: selectedLng, timestamp: Date.now() };
+
+            if (type === 'vand_kemi' || type === 'jord_kemi') {
+                const n = parseFloat(document.getElementById(type === 'vand_kemi' ? 'v_nitrate' : 'j_nitrate').value);
+                const p = parseFloat(document.getElementById(type === 'vand_kemi' ? 'v_phosphate' : 'j_phosphate').value);
+                if(isNaN(n) || isNaN(p)) return alert("Indtast tal.");
+                dbObject.n = n; dbObject.p = p;
+            } else if (type === 'vand_fauna') { dbObject.fauna = document.getElementById('fauna_type').value; }
+            else if (type === 'vand_sigtdybde') { 
+                const s = parseFloat(document.getElementById('secchi').value); 
+                if(isNaN(s)) return alert("Indtast tal."); dbObject.secchi = s; 
+            } else if (type === 'nedsivning') {
+                const inf = parseFloat(document.getElementById('infiltration').value);
+                if(isNaN(inf)) return alert("Indtast tal.");
+                btn.innerHTML = '⏳ Beregner topografi...'; btn.disabled = true;
+                try {
+                    const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${selectedLat}&longitude=${selectedLng}`);
+                    const data = await res.json(); dbObject.inf = inf; dbObject.elevation = data.elevation[0];
+                } catch (e) { alert("Kunne ikke hente højdedata."); btn.innerHTML = '💾 Gem Måling på Server'; btn.disabled = false; return; }
+            } else if (type === 'jord_planter') {
+                const sp = parseFloat(document.getElementById('species').value);
+                if(isNaN(sp)) return alert("Indtast tal.");
+                dbObject.sp = sp; dbObject.nettles = document.getElementById('nettles').value;
+            }
+
+            // Skub data til Firebase
+            dbRef.push(dbObject).then(() => {
+                document.querySelectorAll('input[type="number"]').forEach(input => input.value = '');
+                if(tempMarker) map.removeLayer(tempMarker);
+                selectedLat = null; selectedLng = null; document.getElementById('coords').value = '';
+                btn.innerHTML = '💾 Gem Måling på Server'; btn.disabled = false;
+            }).catch((error) => {
+                alert("Der opstod en fejl: " + error.message);
+                btn.innerHTML = '💾 Gem Måling på Server'; btn.disabled = false;
+            });
+        }
+
+        // ==========================================
+        // 3. LYT TIL DATABASEN (LIVE OPDATERING)
+        // ==========================================
+        dbRef.on('value', (snapshot) => {
+            // Ryd kortet for eksisterende målinger først
+            for (let key in activeMapLayers) { map.removeLayer(activeMapLayers[key]); }
+            activeMapLayers = {}; // Nulstil
+
+            const data = snapshot.val();
+            if (!data) return; // Hvis databasen er tom
+
+            // Gå igennem alle målinger i databasen og tegn dem
+            for (let id in data) {
+                let m = data[id];
+                let color = 'gray'; let title = ''; let dataText = ''; let exp = ''; let basis = '';
+                let isFlood = false; let floodRadius = 10;
+                const colors = { 'green': '#10b981', 'yellow': '#f59e0b', 'red': '#ef4444' };
+
+                if (m.type === 'vand_kemi') {
+                    title = 'Vandkemi'; dataText = `Nitrat: ${m.n}<br>Fosfat: ${m.p}`;
+                    if(m.n>5 || m.p>0.1) color='red'; else if(m.n>2 || m.p>0.05) color='yellow'; else color='green';
+                } else if (m.type === 'jord_kemi') {
+                    title = 'Jordkemi'; dataText = `Nitrat: ${m.n}<br>Fosfat: ${m.p}`;
+                    if(m.n>25 || m.p>4) color='red'; else if(m.n>10 || m.p>2) color='yellow'; else color='green';
+                } else if (m.type === 'vand_fauna') {
+                    title = 'Fauna'; dataText = `Type: ${m.fauna}`; color = m.fauna;
+                } else if (m.type === 'vand_sigtdybde') {
+                    title = 'Sigtdybde'; dataText = `${m.secchi} cm`;
+                    if(m.secchi<50) color='red'; else if(m.secchi<100) color='yellow'; else color='green';
+                } else if (m.type === 'nedsivning') {
+                    title = 'Skybrud'; isFlood = true; dataText = `Nedsivning: ${m.inf}<br>Højde: ${m.elevation}`;
+                    if(m.inf<10 && m.elevation<10) { color='red'; floodRadius=250; } else if(m.inf<20) { color='yellow'; floodRadius=100; } else { color='green'; floodRadius=40; }
+                } else if (m.type === 'jord_planter') {
+                    title = 'Planter'; dataText = `Arter: ${m.sp}<br>Nælder: ${m.nettles}`;
+                    if(m.nettles==='yes') color='red'; else if(m.sp>=10) color='green'; else color='yellow';
+                }
+
+                const popupHtml = `<div class="popup-header" style="background-color: ${colors[color]}"><span>${title}</span></div><div class="popup-body"><div class="popup-section"><b>Målinger</b><br>${dataText}</div><a class="delete-btn" onclick="deleteFromDB('${id}')">Slet fra database</a></div>`;
+
+                if (isFlood) {
+                    activeMapLayers[id] = L.circle([m.lat, m.lng], { radius: floodRadius, color: '#3b82f6', fillColor: colors[color], fillOpacity: 0.4, weight: 2 }).addTo(map).bindPopup(popupHtml);
+                } else {
+                    activeMapLayers[id] = L.circleMarker([m.lat, m.lng], { radius: 12, fillColor: colors[color], color: "#ffffff", weight: 3, opacity: 1, fillOpacity: 0.9 }).addTo(map).bindPopup(popupHtml);
+                }
+            }
+        });
+    </script>
+</body>
+</html>
